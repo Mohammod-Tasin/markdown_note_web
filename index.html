@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tasin's Markdown Vault</title>
+    <!-- Google Fonts for Clean Typography -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Marked.js for rendering Markdown to HTML -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            display: flex;
+            height: 100vh;
+        }
+        /* Header */
+        .header {
+            width: 100%;
+            background: #ffffff;
+            padding: 20px 40px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 100;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .header h1 {
+            font-size: 22px;
+            color: #2c3e50;
+        }
+        /* Layout Grid */
+        .container {
+            display: flex;
+            width: 100%;
+            margin-top: 70px; /* Space for fixed header */
+            height: calc(100vh - 70px);
+        }
+        /* Left Column: Create Note */
+        .left-panel {
+            width: 40%;
+            background: #ffffff;
+            padding: 40px;
+            border-right: 1px solid #e1e8ed;
+            overflow-y: auto;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #4a5568;
+        }
+        input[type="text"], textarea {
+            width: 100%;
+            padding: 12px 15px;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            font-family: 'Inter', sans-serif;
+            font-size: 15px;
+            transition: all 0.3s ease;
+            outline: none;
+        }
+        input[type="text"]:focus, textarea:focus {
+            border-color: #3498db;
+            box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.2);
+        }
+        textarea {
+            height: 250px;
+            resize: vertical;
+        }
+        button {
+            width: 100%;
+            padding: 14px;
+            background: #3498db;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.3s ease;
+        }
+        button:hover {
+            background: #2980b9;
+        }
+        #statusMessage {
+            margin-top: 15px;
+            font-weight: 500;
+            text-align: center;
+        }
+        /* Right Column: Display Notes */
+        .right-panel {
+            width: 60%;
+            padding: 40px;
+            overflow-y: auto;
+            background: #fafbfc;
+        }
+        .notes-container {
+            background: #ffffff;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.03);
+            min-height: 100%;
+        }
+        /* Rendered Markdown Styling */
+        .notes-container h2 {
+            color: #2c3e50;
+            margin-top: 25px;
+            margin-bottom: 10px;
+            border-bottom: 2px solid #f0f3f5;
+            padding-bottom: 5px;
+        }
+        .notes-container h2:first-child {
+            margin-top: 0;
+        }
+        .notes-container p {
+            line-height: 1.7;
+            color: #4a5568;
+            margin-bottom: 15px;
+        }
+        .notes-container hr {
+            border: 0;
+            height: 1px;
+            background: #e2e8f0;
+            margin: 30px 0;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>📓 Tasin's Markdown Vault</h1>
+        <span style="color: #7f8c8d; font-size: 14px;">Local File System API</span>
+    </div>
+
+    <div class="container">
+        <!-- Left Panel: Input Form -->
+        <div class="left-panel">
+            <h2 style="margin-bottom: 25px; color: #2c3e50;">Create New Note</h2>
+            
+            <div class="form-group">
+                <label for="noteTitle">Note Title</label>
+                <input type="text" id="noteTitle" placeholder="e.g., My First API Note">
+            </div>
+            
+            <div class="form-group">
+                <label for="noteContent">Markdown Content</label>
+                <textarea id="noteContent" placeholder="Write your notes here... You can use **bold**, *italic*, or other markdown rules!"></textarea>
+            </div>
+            
+            <button onclick="saveNote()">Save Note</button>
+            <div id="statusMessage"></div>
+        </div>
+
+        <!-- Right Panel: Rendered Notes -->
+        <div class="right-panel">
+            <div class="notes-container" id="notesDisplay">
+                <em style="color: #a0aec0;">Loading notes from server...</em>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE_URL = "http://localhost:8080";
+
+        // পেজ লোড হওয়ার সাথেই নোটগুলো সার্ভার থেকে টেনে আনবে
+        window.onload = function() {
+            fetchNotes();
+        };
+
+        // সার্ভার থেকে নোট রিড করার ফাংশন
+        function fetchNotes() {
+            const displayArea = document.getElementById('notesDisplay');
+            
+            fetch(`${API_BASE_URL}/api/read-notes`)
+                .then(response => {
+                    if (!response.ok) throw new Error("No notes found");
+                    return response.json();
+                })
+                .then(data => {
+                    if(data.all_notes) {
+                        // marked.parse() ব্যবহার করে সার্ভারের কাঁচা Markdown কে সুন্দর HTML-এ রূপান্তর করা হচ্ছে
+                        displayArea.innerHTML = marked.parse(data.all_notes);
+                    } else {
+                        displayArea.innerHTML = "<em style='color: #a0aec0;'>No notes available yet. Write one!</em>";
+                    }
+                })
+                .catch(error => {
+                    displayArea.innerHTML = "<em style='color: #a0aec0;'>No notes available yet or server is offline.</em>";
+                });
+        }
+
+        // সার্ভারে নতুন নোট সেভ করার ফাংশন
+        function saveNote() {
+            const title = document.getElementById('noteTitle').value.trim();
+            const content = document.getElementById('noteContent').value.trim();
+            const statusMsg = document.getElementById('statusMessage');
+
+            if (!title || !content) {
+                statusMsg.innerHTML = "<span style='color: #e74c3c;'>Please fill in both fields!</span>";
+                return;
+            }
+
+            statusMsg.innerHTML = "<span style='color: #f39c12;'>Saving note...</span>";
+
+            fetch(`${API_BASE_URL}/api/save-note`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ title: title, content: content })
+            })
+            .then(response => response.json())
+            .then(data => {
+                statusMsg.innerHTML = `<span style='color: #2ecc71;'>${data.message}</span>`;
+                
+                // ফর্ম ক্লিয়ার করা
+                document.getElementById('noteTitle').value = "";
+                document.getElementById('noteContent').value = "";
+                
+                // নতুন নোট সেভ হওয়ার পর ডানপাশের প্যানেল অটো-রিফ্রেশ করা
+                fetchNotes();
+
+                // ৩ সেকেন্ড পর মেসেজ মুছে ফেলা
+                setTimeout(() => { statusMsg.innerHTML = ""; }, 3000);
+            })
+            .catch(error => {
+                statusMsg.innerHTML = "<span style='color: #e74c3c;'>Error saving note! Ensure backend is running.</span>";
+            });
+        }
+    </script>
+
+</body>
+</html>
